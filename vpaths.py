@@ -26,17 +26,34 @@ CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "allowed_
 DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
 
 
+def is_network_path(path) -> bool:
+    r"""True for a UNC or device path: a value that starts with two separators, in any
+    mix of backslash and slash (\\server\share, //server/share, \\?\C:\x, //./pipe).
+    Decided on the plain string, on every OS and before any filesystem call - on Windows
+    even os.path.realpath() on such a value can make the server connect to that host.
+    A value that is not a string counts as one, so it is refused too."""
+    if not isinstance(path, str):
+        return True
+    path = path.lstrip()
+    return len(path) >= 2 and path[0] in "\\/" and path[1] in "\\/"
+
+
 def _configured(key: str) -> list[str]:
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             entries = json.load(f).get(key, [])
     except (OSError, ValueError, AttributeError):
         return []
-    return [os.path.expanduser(e) for e in entries if isinstance(e, str) and os.path.isabs(os.path.expanduser(e))]
+    expanded = [os.path.expanduser(e) for e in entries if isinstance(e, str)]
+    # a UNC root could never match anyway (contained() refuses UNC values) and resolving it would hit the network
+    return [e for e in expanded if not is_network_path(e) and os.path.isabs(e)]
 
 
 def contained(path: str, roots: list[str]) -> str | None:
-    """realpath of 'path' if it lies inside one of 'roots' (or is one), else None."""
+    """realpath of 'path' if it lies inside one of 'roots' (or is one), else None.
+    UNC and device paths are refused first, before anything resolves them."""
+    if is_network_path(path):
+        return None
     real = os.path.realpath(path)
     for root in roots:
         real_root = os.path.realpath(root)
@@ -51,7 +68,7 @@ def contained(path: str, roots: list[str]) -> str | None:
 def safe_join(base: str, relative: str) -> str | None:
     """'base/relative' (realpath) for a plain relative path - no absolute path,
     no drive letter, no '..' - that stays inside 'base' after symlinks; else None."""
-    if not isinstance(relative, str):
+    if is_network_path(relative):
         return None
     relative = relative.strip().replace("\\", "/")
     if not relative or relative.startswith("/") or DRIVE_PATTERN.match(relative):
