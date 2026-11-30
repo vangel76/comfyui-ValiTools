@@ -108,6 +108,8 @@ More folders can be allowed by the server admin in `allowed_folders.json` next t
 Subfolders of an allowed folder are allowed too; symlinks that lead out of it are not followed.
 
 # Changelog
+- v1.21.1
+  - **UNC and device paths are refused** (`\\server\share`, `//server/share`, `\\?\...`) before any `realpath` call, on every OS, so a path from a widget or route never reaches the network share. Such entries in `allowed_folders.json` are ignored
 - v1.21.0
   - **Path containment** for every file ValiTools touches (requested in the ComfyUI-Manager review). Paths are resolved with `realpath` and accepted only inside a fixed folder - see *Allowed folders*. The wildcard routes no longer trust the directory sent by the browser beyond that, the CTRL+Click editor sends the file name relative to the wildcard folder (absolute paths and `..` are rejected), and symlinked wildcard files or folders that lead outside are ignored
   - VFileRandom: `folder` must lie inside ComfyUI's `input`/`output`/`temp` or a folder listed under `image_dirs` in `allowed_folders.json`; relative paths start in `input/`. **Existing workflows with folders elsewhere stop with an error until that folder is added there.** The no-repeat cycles of existing folders are kept
